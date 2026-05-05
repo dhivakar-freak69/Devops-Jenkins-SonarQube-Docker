@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskAPI — Flask REST Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #141720;
+    --border: #232733;
+    --accent: #7fff6e;
+    --accent2: #6eb5ff;
+    --accent3: #ff7eb3;
+    --text: #e0e4f0;
+    --muted: #5a6070;
+    --high: #ff6b6b;
+    --med: #ffd166;
+    --low: #6ee7b7;
+    --mono: 'JetBrains Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse 60% 40% at 80% 10%, rgba(126,255,110,.06) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 30% at 10% 90%, rgba(110,181,255,.05) 0%, transparent 70%);
+  }
+
+  /* ── Layout ── */
+  header {
+    padding: 28px 40px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .logo { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { color: var(--accent); }
+  .badge {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.5px;
+    background: rgba(126,255,110,.12); color: var(--accent);
+    border: 1px solid rgba(126,255,110,.3);
+    padding: 3px 8px; border-radius: 4px; text-transform: uppercase;
+  }
+  .container { display: grid; grid-template-columns: 1fr 380px; gap: 0; min-height: calc(100vh - 73px); }
+
+  /* ── Task list ── */
+  .panel { padding: 28px 40px; }
+  .panel-title {
+    font-family: var(--display); font-size: 11px; font-weight: 700;
+    letter-spacing: 2px; text-transform: uppercase; color: var(--muted);
+    margin-bottom: 20px; display: flex; align-items: center; gap: 10px;
+  }
+  .panel-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  #stats-bar {
+    display: flex; gap: 14px; margin-bottom: 24px; flex-wrap: wrap;
+  }
+  .stat {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 18px; min-width: 90px;
+  }
+  .stat-num { font-size: 26px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .stat-label { font-size: 10px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
+
+  #task-list { display: flex; flex-direction: column; gap: 10px; }
+  .task-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px;
+    display: flex; align-items: flex-start; gap: 14px;
+    transition: border-color .15s, transform .15s;
+    animation: slideIn .25s ease both;
+  }
+  .task-card:hover { border-color: var(--accent2); transform: translateX(3px); }
+  .task-card.done { opacity: .45; }
+  @keyframes slideIn { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:none } }
+
+  .task-check {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid var(--muted); background: transparent;
+    cursor: pointer; flex-shrink: 0; margin-top: 2px;
+    transition: border-color .15s, background .15s;
+    appearance: none; -webkit-appearance: none;
+  }
+  .task-check:checked { background: var(--accent); border-color: var(--accent); }
+
+  .task-body { flex: 1; min-width: 0; }
+  .task-title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task-desc { color: var(--muted); font-size: 11px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
+  .priority {
+    font-size: 9px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; padding: 2px 7px; border-radius: 3px;
+  }
+  .priority.high   { color: var(--high); background: rgba(255,107,107,.12); border:1px solid rgba(255,107,107,.3); }
+  .priority.medium { color: var(--med);  background: rgba(255,209,102,.12); border:1px solid rgba(255,209,102,.3); }
+  .priority.low    { color: var(--low);  background: rgba(110,231,183,.12); border:1px solid rgba(110,231,183,.3); }
+
+  .task-id { color: var(--muted); font-size: 10px; }
+  .task-delete {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 16px; line-height: 1;
+    padding: 2px 6px; border-radius: 4px;
+    transition: color .15s, background .15s;
+  }
+  .task-delete:hover { color: var(--high); background: rgba(255,107,107,.1); }
+
+  /* ── API Panel ── */
+  .api-panel {
+    border-left: 1px solid var(--border);
+    padding: 28px 28px;
+    display: flex; flex-direction: column; gap: 20px;
+    background: rgba(0,0,0,.15);
+  }
+  .create-form { display: flex; flex-direction: column; gap: 10px; }
+  .field label { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+  .field input, .field select, .field textarea {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 13px;
+    padding: 10px 12px; border-radius: 7px; outline: none;
+    transition: border-color .15s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent2); }
+  .field textarea { resize: vertical; min-height: 60px; }
+
+  .btn {
+    padding: 11px 18px; border-radius: 7px; font-family: var(--mono);
+    font-size: 13px; font-weight: 600; cursor: pointer; border: none;
+    transition: opacity .15s, transform .1s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--accent); color: #0d0f14; }
+  .btn-primary:hover { opacity: .85; }
+
+  /* ── API Explorer ── */
+  .endpoint-list { display: flex; flex-direction: column; gap: 8px; }
+  .endpoint {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px;
+    cursor: pointer; transition: border-color .15s;
+  }
+  .endpoint:hover { border-color: var(--accent2); }
+  .endpoint-line { display: flex; align-items: center; gap: 8px; }
+  .method {
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 3px;
+    min-width: 46px; text-align: center;
+  }
+  .GET    { background: rgba(110,181,255,.15); color: var(--accent2); border:1px solid rgba(110,181,255,.3); }
+  .POST   { background: rgba(126,255,110,.12); color: var(--accent);  border:1px solid rgba(126,255,110,.3); }
+  .PATCH  { background: rgba(255,209,102,.12); color: var(--med);     border:1px solid rgba(255,209,102,.3); }
+  .DELETE { background: rgba(255,107,107,.12); color: var(--high);    border:1px solid rgba(255,107,107,.3); }
+
+  .ep-path { font-size: 11px; color: var(--text); }
+  .ep-desc { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  .response-box {
+    background: #080a0e; border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px; font-size: 11px; line-height: 1.6; color: var(--low);
+    white-space: pre-wrap; min-height: 80px; max-height: 200px;
+    overflow-y: auto; font-family: var(--mono);
+  }
+  .response-box .key { color: var(--accent2); }
+  .response-box .str { color: var(--low); }
+  .response-box .num { color: var(--med); }
+  .response-box .bool { color: var(--accent3); }
+
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--surface); border: 1px solid var(--accent);
+    color: var(--accent); padding: 12px 20px; border-radius: 8px;
+    font-size: 12px; opacity: 0; transform: translateY(8px);
+    transition: opacity .25s, transform .25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Task<span>API</span></div>
+  <div class="badge">Flask REST Demo</div>
+</header>
+
+<div class="container">
+
+  <!-- Task List -->
+  <div class="panel">
+    <div class="panel-title">Tasks</div>
+    <div id="stats-bar">
+      <div class="stat"><div class="stat-num" id="s-total">—</div><div class="stat-label">Total</div></div>
+      <div class="stat"><div class="stat-num" id="s-pending">—</div><div class="stat-label">Pending</div></div>
+      <div class="stat"><div class="stat-num" id="s-done">—</div><div class="stat-label">Done</div></div>
+    </div>
+    <div id="task-list"><div style="color:var(--muted);font-size:12px">Loading…</div></div>
+  </div>
+
+  <!-- API Panel -->
+  <div class="api-panel">
+
+    <div>
+      <div class="panel-title">New Task</div>
+      <div class="create-form">
+        <div class="field">
+          <label>Title</label>
+          <input id="f-title" type="text" placeholder="Task title…">
+        </div>
+        <div class="field">
+          <label>Description</label>
+          <textarea id="f-desc" placeholder="Optional description…"></textarea>
+        </div>
+        <div class="field">
+          <label>Priority</label>
+          <select id="f-priority">
+            <option value="high">High</option>
+            <option value="medium" selected>Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="createTask()">POST /api/tasks</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-title">API Explorer</div>
+      <div class="endpoint-list">
+        <div class="endpoint" onclick="callApi('GET','/api/tasks')">
+          <div class="endpoint-line"><span class="method GET">GET</span><span class="ep-path">/api/tasks</span></div>
+          <div class="ep-desc">List all tasks</div>
+        </div>
+        <div class="endpoint" onclick="callApi('GET','/api/stats')">
+          <div class="endpoint-line"><span class="method GET">GET</span><span class="ep-path">/api/stats</span></div>
+          <div class="ep-desc">Aggregate statistics</div>
+        </div>
+        <div class="endpoint" onclick="callApi('GET','/api/tasks?completed=true')">
+          <div class="endpoint-line"><span class="method GET">GET</span><span class="ep-path">/api/tasks?completed=true</span></div>
+          <div class="ep-desc">Filter completed tasks</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-title">Response</div>
+      <div class="response-box" id="response-box">// Click an endpoint above…</div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function syntaxHighlight(json) {
+  return JSON.stringify(json, null, 2)
+    .replace(/(".*?")\s*:/g, '<span class="key">$1</span>:')
+    .replace(/:\s*(".*?")/g, ': <span class="str">$1</span>')
+    .replace(/:\s*(\d+\.?\d*)/g, ': <span class="num">$1</span>')
+    .replace(/:\s*(true|false)/g, ': <span class="bool">$1</span>');
+}
+
+async function callApi(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  $('response-box').innerHTML = syntaxHighlight(data);
+  return { ok: res.ok, data };
+}
+
+async function loadTasks() {
+  const { data } = await callApi('GET', '/api/tasks');
+  renderTasks(data.tasks);
+  loadStats();
+}
+
+async function loadStats() {
+  const res = await fetch('/api/stats');
+  const d = await res.json();
+  $('s-total').textContent   = d.total;
+  $('s-pending').textContent = d.pending;
+  $('s-done').textContent    = d.completed;
+}
+
+function renderTasks(tasks) {
+  const list = $('task-list');
+  if (!tasks.length) { list.innerHTML = '<div style="color:var(--muted);font-size:12px">No tasks found.</div>'; return; }
+  list.innerHTML = tasks.map(t => `
+    <div class="task-card ${t.completed ? 'done' : ''}" id="card-${t.id}">
+      <input type="checkbox" class="task-check" ${t.completed ? 'checked' : ''} onchange="toggleTask('${t.id}', this.checked)">
+      <div class="task-body">
+        <div class="task-title">${esc(t.title)}</div>
+        ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ''}
+        <div class="task-meta">
+          <span class="priority ${t.priority}">${t.priority}</span>
+          <span class="task-id">#${t.id}</span>
+        </div>
+      </div>
+      <button class="task-delete" onclick="deleteTask('${t.id}')" title="Delete">✕</button>
+    </div>`).join('');
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function toggleTask(id, completed) {
+  await callApi('PATCH', `/api/tasks/${id}`, { completed });
+  document.getElementById(`card-${id}`).classList.toggle('done', completed);
+  loadStats();
+  toast(completed ? '✓ Marked done' : '↺ Reopened');
+}
+
+async function deleteTask(id) {
+  const { ok } = await callApi('DELETE', `/api/tasks/${id}`);
+  if (ok) {
+    document.getElementById(`card-${id}`)?.remove();
+    loadStats();
+    toast('🗑 Task deleted');
+  }
+}
+
+async function createTask() {
+  const title = $('f-title').value.trim();
+  if (!title) { toast('⚠ Title required'); return; }
+  const { ok, data } = await callApi('POST', '/api/tasks', {
+    title,
+    description: $('f-desc').value.trim(),
+    priority: $('f-priority').value
+  });
+  if (ok) {
+    $('f-title').value = ''; $('f-desc').value = '';
+    toast('✓ Task created');
+    loadTasks();
+  }
+}
+
+loadTasks();
+</script>
+</body>
+</html>
